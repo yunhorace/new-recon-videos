@@ -1,0 +1,46 @@
+name: Publish video gallery
+on:
+  push:
+    branches: [main]
+    paths: [site.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the verified public video site
+        run: |
+          sha=$(jq -er '.sha256 | select(test("^[0-9a-f]{64}$"))' site.json)
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/site-${sha:0:24}/pages.tar" \
+            -o "$RUNNER_TEMP/artifact.tar"
+          echo "$sha  $RUNNER_TEMP/artifact.tar" | sha256sum -c -
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar
+          retention-days: 1
+          compression-level: 0
+  deploy:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
