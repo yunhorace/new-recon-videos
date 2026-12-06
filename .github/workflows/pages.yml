@@ -28,6 +28,17 @@ jobs:
           echo "$sha  $RUNNER_TEMP/artifact.tar" | sha256sum -c -
           mkdir "$RUNNER_TEMP/site"
           tar -xf "$RUNNER_TEMP/artifact.tar" -C "$RUNNER_TEMP/site"
+          python3 - <<'PYTHON'
+          import json, os, pathlib, re
+          pointer = json.loads(pathlib.Path("site.json").read_text())
+          site = pathlib.Path(os.environ["RUNNER_TEMP"]) / "site"
+          if "ui" in pointer:
+              assert set(pointer["ui"]) == {"index.html", "gallery.css", "gallery.js"}
+              for name, content in pointer["ui"].items():
+                  (site / name).write_text(content, encoding="utf-8")
+              assert re.fullmatch("[a-f0-9]{64}", pointer["version"])
+              (site / "publication.json").write_text(json.dumps({"version": pointer["version"]}))
+          PYTHON
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: ${{ runner.temp }}/site
